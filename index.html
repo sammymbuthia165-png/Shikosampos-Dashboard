@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShikosamPOS – Live Admin Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Inter, sans-serif; transition: background 0.3s, color 0.3s; }
+.avatar { width: 48px; height: 48px; border-radius: 9999px; object-fit: cover; cursor: pointer; }
+.hidden { display: none; }
+.dark body { background: #1f2937; color: #f9fafb; }
+.dark .bg-white { background: #374151; color: #f9fafb; }
+.dark .border { border-color: #4b5563; }
+.editable:hover { background: rgba(147,197,253,0.2); cursor: text; }
+.dragging { opacity: 0.5; }
+</style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+<div id="app" class="flex min-h-screen">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="w-64 bg-gray-900 text-white flex flex-col transition-all">
+    <div class="p-4 border-b border-gray-800 flex justify-between items-center">
+      <div>
+        <h1 class="text-xl font-semibold">ShikosamPOS</h1>
+        <div class="text-sm opacity-80">Live Dashboard</div>
+      </div>
+      <div class="flex gap-2">
+        <button id="btnTheme" class="text-yellow-400" title="Toggle dark mode">🌙</button>
+        <button id="btnSidebarToggle" class="text-white md:hidden">☰</button>
+      </div>
+    </div>
+    <nav class="flex-1 p-4 space-y-2">
+      <button data-view="dashboard" class="block w-full text-left px-3 py-2 rounded hover:bg-gray-800">🏠 Dashboard</button>
+      <button data-view="locations" class="block w-full text-left px-3 py-2 rounded hover:bg-gray-800">📍 Locations</button>
+      <button data-view="shops" class="block w-full text-left px-3 py-2 rounded hover:bg-gray-800">🏬 Shops</button>
+      <button data-view="inventory" class="block w-full text-left px-3 py-2 rounded hover:bg-gray-800">⚙️ Inventory</button>
+      <button data-view="profile" class="block w-full text-left px-3 py-2 rounded hover:bg-gray-800">👤 Profile</button>
+    </nav>
+    <div class="p-4 border-t border-gray-800 space-y-3">
+      <div class="flex items-center gap-3">
+        <img id="sidebarAvatar" class="avatar bg-gray-700" src="">
+        <div>
+          <div id="sidebarName" class="font-semibold text-sm">Not logged</div>
+          <div id="sidebarEmail" class="text-xs opacity-70">—</div>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button id="btnExport" class="flex-1 bg-blue-600 hover:bg-blue-700 py-1 rounded text-sm">⬇️ Export</button>
+        <label class="flex-1 bg-green-600 hover:bg-green-700 py-1 rounded text-center cursor-pointer text-sm">
+          ⬆️ Import
+          <input id="fileImport" type="file" accept=".json" class="hidden">
+        </label>
+      </div>
+      <button id="btnLogout" class="w-full bg-red-600 hover:bg-red-700 py-2 rounded">🚪 Logout</button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="flex-1 p-6 overflow-y-auto">
+    <!-- Login -->
+    <div id="loginScreen" class="max-w-sm mx-auto mt-20 bg-white p-6 rounded shadow">
+      <h2 class="text-xl font-semibold mb-3">Admin Login</h2>
+      <input id="loginEmail" type="email" placeholder="Email" class="w-full border p-2 rounded mb-3">
+      <input id="loginPass" type="password" placeholder="Password" class="w-full border p-2 rounded mb-3">
+      <button id="btnLogin" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded">Login</button>
+      <p id="loginError" class="text-red-600 text-sm mt-2 hidden">Invalid credentials</p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="view-dashboard" class="hidden">
+      <h2 class="text-2xl font-bold mb-4">Dashboard</h2>
+      <div class="grid grid-cols-3 gap-4 mb-6">
+        <div class="bg-white p-4 rounded shadow"><div>Locations</div><div id="statLoc" class="text-3xl font-bold">0</div></div>
+        <div class="bg-white p-4 rounded shadow"><div>Shops</div><div id="statShop" class="text-3xl font-bold">0</div></div>
+        <div class="bg-white p-4 rounded shadow"><div>Inventory</div><div id="statInv" class="text-3xl font-bold">0</div></div>
+      </div>
+      <div class="grid grid-cols-2 gap-4 mb-6">
+        <div class="bg-white p-4 rounded shadow"><canvas id="salesChart"></canvas></div>
+        <div class="bg-white p-4 rounded shadow"><canvas id="invChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Locations -->
+    <div id="view-locations" class="hidden">
+      <h2 class="text-2xl font-bold mb-4">Locations</h2>
+      <div class="bg-white p-4 rounded shadow mb-4 flex gap-2">
+        <input id="locName" class="border p-2 rounded flex-1" placeholder="Add new location">
+        <button id="addLoc" class="bg-green-600 text-white px-4 py-2 rounded">Add</button>
+      </div>
+      <ul id="listLoc" class="space-y-2"></ul>
+    </div>
+
+    <!-- Shops -->
+    <div id="view-shops" class="hidden">
+      <h2 class="text-2xl font-bold mb-4">Shops</h2>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="bg-white p-4 rounded shadow">
+          <h3 class="font-semibold mb-2">Locations</h3>
+          <ul id="locListForShops" class="space-y-2"></ul>
+        </div>
+        <div class="bg-white p-4 rounded shadow">
+          <div class="flex gap-2 mb-3">
+            <input id="shopName" class="border p-2 rounded flex-1" placeholder="New shop name">
+            <button id="addShop" class="bg-green-600 text-white px-4 py-2 rounded">Add</button>
+          </div>
+          <ul id="listShop" class="space-y-2"></ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Inventory -->
+    <div id="view-inventory" class="hidden">
+      <h2 class="text-2xl font-bold mb-4">Inventory</h2>
+      <div class="bg-white p-4 rounded shadow mb-4 flex gap-2 flex-wrap">
+        <input id="invName" class="border p-2 rounded" placeholder="Item name">
+        <input id="invQty" type="number" class="border p-2 rounded w-24" placeholder="Qty">
+        <input id="invCat" class="border p-2 rounded" placeholder="Category">
+        <button id="addInv" class="bg-green-600 text-white px-4 py-2 rounded">Add</button>
+      </div>
+      <div class="mb-3 flex gap-2">
+        <input id="invSearch" placeholder="Search inventory" class="border p-2 rounded flex-1">
+        <input id="invFilterCat" placeholder="Filter by category" class="border p-2 rounded flex-1">
+      </div>
+      <ul id="listInv" class="space-y-2"></ul>
+    </div>
+
+    <!-- Profile -->
+    <div id="view-profile" class="hidden max-w-xl">
+      <h2 class="text-2xl font-bold mb-4">Profile</h2>
+      <div class="bg-white p-4 rounded shadow">
+        <div class="flex gap-3 mb-4 items-center">
+          <img id="profileImg" class="avatar bg-gray-300" src="">
+          <div>
+            <div id="profName" class="font-semibold text-lg">Admin</div>
+            <div id="profEmail" class="text-sm opacity-70">admin@example.com</div>
+          </div>
+        </div>
+        <input id="profDisplay" class="border p-2 rounded w-full mb-3" placeholder="Display name">
+        <input id="profFile" type="file" accept="image/*" class="mb-3">
+        <input id="profPass" type="password" class="border p-2 rounded w-full mb-3" placeholder="Change password">
+        <button id="saveProf" class="bg-blue-600 text-white px-4 py-2 rounded">Save</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+/* -------- LocalStorage helpers -------- */
+const db={get:k=>JSON.parse(localStorage.getItem(k)||'[]'),set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+if(!localStorage.getItem('users')) db.set('users',[{email:'admin@example.com',pass:'admin123',name:'Admin'}]);
+
+/* -------- Dark mode toggle -------- */
+const btnTheme=document.getElementById('btnTheme');
+function setTheme(mode){ document.documentElement.classList.toggle('dark',mode==='dark'); localStorage.setItem('theme',mode); btnTheme.textContent=mode==='dark'?'☀️':'🌙'; }
+setTheme(localStorage.getItem('theme')||'light');
+
+/* -------- Sidebar toggle -------- */
+const sidebar=document.getElementById('sidebar');
+document.getElementById('btnSidebarToggle').onclick=()=>sidebar.classList.toggle('-ml-64');
+
+/* -------- Charts -------- */
+let salesChart=null, invChart=null;
+function drawChart(locs){
+  const ctx=document.getElementById('salesChart'); if(!ctx) return;
+  const data={labels:locs.map(l=>l.name||"—"),datasets:[{label:'Shops per Location',data:locs.map(l=>(l.shops||[]).length),backgroundColor:'rgba(99,102,241,0.6)'}]};
+  if(salesChart) salesChart.destroy();
+  salesChart=new Chart(ctx,{type:'bar',data,options:{animation:{duration:300},responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true},x:{ticks:{autoSkip:false}}}}});
+}
+function drawInventoryChart(){
+  const inv=db.get('inventory'); if(!inv.length) return;
+  const categories={};
+  inv.forEach(i=>{const cat=i.cat||"Uncategorized"; categories[cat]=(categories[cat]||0)+i.qty;});
+  const labels=Object.keys(categories), data=Object.values(categories);
+  const ctx=document.getElementById('invChart');
+  if(invChart) invChart.destroy();
+  invChart=new Chart(ctx,{type:'pie',data:{labels,datasets:[{label:'Inventory Qty',data,backgroundColor:labels.map((_,i)=>`hsl(${i*60},70%,60%)`)}]}, options:{responsive:true,plugins:{legend:{position:'bottom'}}}});
+}
+
+/* -------- Refresh stats -------- */
+function refreshAll(){
+  const locs=db.get('locations'), inv=db.get('inventory');
+  let shops=0; locs.forEach(l=>shops+=(l.shops||[]).length);
+  document.getElementById('statLoc').textContent=locs.length;
+  document.getElementById('statShop').textContent=shops;
+  document.getElementById('statInv').textContent=inv.length;
+  drawChart(locs); drawInventoryChart();
+}
+
+/* -------- Init -------- */
+if(!localStorage.getItem('locations')) db.set('locations',[]);
+if(!localStorage.getItem('inventory')) db.set('inventory',[]);
+</script>
+</body>
+</html>
